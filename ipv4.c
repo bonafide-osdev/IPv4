@@ -113,7 +113,7 @@ void entry( void )
 		phandlers[count].handler.tid = INVALID_TID;
 	}
 	
-	i_give_up();
+	yield();
 	
 	char* buf = (char *)malloc( BUFFER_SIZE );
 	
