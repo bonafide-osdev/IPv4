@@ -4,8 +4,10 @@
 
 // All Rights Reserved (BFOS developement team)
 
-// original written Jan 09 2005, Robert 'random' Pepperell
+// originally written Jan 09 2005, Robert 'random' Pepperell
 // (my apologies for the lack of comments)
+// updated (random, Jan 11)
+//         - changed the api to be protocol oriented instead of packet oriented as it was before
 
 #include "os.h"
 #include "diag.h"
@@ -16,136 +18,92 @@
 
 #define BUFFER_SIZE (4096)
 
+typedef struct proto_handler_s
+{
+	thread_num handler;
+} proto_handler_t;
+
+proto_handler_t phandlers[256];
+
 // addresses that are assigned to this computer
 unsigned long* local_addresses;
 // number of ^^^ addresses
 int local_addresses_count;
 
-typedef struct recieve_list_ip_s
+static void deliver_local( ip_user_sentpacket_t * msg )
 {
-	struct recieve_list_ip_s* next;
-	ip_header_t* header;
-	void* data;
-} recieve_list_ip_t;
-
-recieve_list_ip_t* recieve_list = NULL;
-recieve_list_ip_t* recieve_list_end = NULL;
-
-static void add_to_receive_queue( user_sentpacket_t* msg )
-{
-	void* data = malloc( msg->data_length );
-	memcpy( data, &(msg->data[(msg->options_length+3)& ~3]), msg->data_length );
+	ip_user_recieve_packet_t* packet = (ip_user_recieve_packet_t*)malloc( sizeof(ip_user_recieve_packet_t) + msg->data_length );
 	
-	// the options are padded to a whole number of 32-bit words
-	int options_padded = (msg->options_length+3) & ~3;
-	ip_header_t* header = (ip_header_t*)malloc( sizeof( ip_header_t )+options_padded);
-	int header_length = (5+(msg->options_length+3)/ 4);
-	header->Version_IHL = header_length | 0x40;
-	header->TOS = msg->TOS;
-	header->total_length = header_length * 4 + msg->data_length;
-	header->ident = 0;
-	header->flags_FO = 0;
-	header->TTL = msg->TTL;
-	header->protocol = msg->protocol;
-	header->source_addr = msg->source_addr;
-	header->dest_addr = msg->dest_addr;
-	memcpy( header->options, msg->data, msg->options_length );
-	memset( &header->options[(int)msg->options_length], 0, options_padded - msg->options_length );
+	packet->IPC_reply_type = IP_USER_REPLY + 1;
+	packet->protocol = msg->protocol;
+	packet->data_length = msg->data_length;
+	packet->source_addr = msg->source_addr;
+	packet->dest_addr = msg->dest_addr;
+	// the data starts on the 4-byte boundary after the options
+	memcpy( packet->data, &msg->data[((unsigned char)msg->options_length+3) & ~3], msg->data_length );
 	
-	header->header_checksum = 0;
-	int accum = 0;
-	for( int count = 0 ; count < header_length * 2 ; count++ )
-	{
-		accum += ~((unsigned short*)header)[count];
-	}
-	header->header_checksum = ~accum;
-	
-	recieve_list_ip_t* newnode = (recieve_list_ip_t*)malloc( sizeof( recieve_list_ip_t ));
-	newnode->header = header;
-	newnode->data = data;
-	newnode->next = NULL;
-	
-	if( recieve_list_end == NULL )
-	{
-		recieve_list = newnode;
-		recieve_list_end = newnode;
-	}
-	else
-	{
-		recieve_list_end->next = newnode;
-		recieve_list_end = recieve_list_end->next;
-	}
+	send_ipc( phandlers[(unsigned char)msg->protocol].handler, 0, packet, sizeof(ip_user_recieve_packet_t) + msg->data_length, NULL, 0);
+	free( packet );
 }
 
-static void send_from_user( user_sentpacket_t * msg )
+static void user_send( ip_user_sentpacket_t * msg, thread_num sender )
 {
-//	char out[1024];
-//	sprintf( out, "User sent packet: data=0x%x, proto=%x, datalength=0x%x, dest=0x%x, src=0x%x \n", msg->data[0], msg->protocol, msg->data_length, msg->dest_addr, msg->source_addr );
-//	print( out );
+	// ATM, you can only send a packet if you own the protocol it is sent with
+	if( phandlers[(unsigned)msg->protocol].handler.pid != sender.pid ) // dont have to match tid
+	{
+		char out[256];
+		sprintf( out, "IP: no handler on protocol 0x%x \n", msg->protocol );
+		print( "%s", out );
+		return;
+	}
+	
 	for( int count = 0 ; count < local_addresses_count ; count++ )
 	{
 		if( msg->dest_addr == local_addresses[count] )
 		{
-			add_to_receive_queue( msg );
+			deliver_local( msg );
 			return;
 		}
 	}
-	// if we get here, forward the packet to the network
-	// TODO
+	
+	//
+	// TODO: if we get here, forward the packet to the network
+	//
 }
 
-static void recieve_from_user( user_recvpacket_t* msg, thread_num sender )
+static void user_register_proto( ip_proto_register_handler_t* msg, thread_num sender )
 {
-	for( int count = 0 ; count < 100 ; count++ )
-		i_give_up();
-	// traverse recieve_list
-	recieve_list_ip_t* list_old = NULL;
-	recieve_list_ip_t* list = recieve_list;
-	while( list )
+	char out[256];
+	
+	ip_proto_register_handler_reply_t reply = { IP_USER_REPLY + 3, msg->protocol, 0 };
+	
+	if( phandlers[(unsigned)msg->protocol].handler.pid != INVALID_PID )
 	{
-		if( msg->protocol == list->header->protocol )
-		{
-			if( msg->source_addr == 0 || msg->source_addr == list->header->source_addr )
-			{
-				if( msg->dest_addr == 0 || msg->dest_addr == list->header->dest_addr )
-				{
-					// found a match
-					int datasize = list->header->total_length - ((list->header->Version_IHL & 0xF)*4);
-					user_recvpacket_reply_t* reply = (user_recvpacket_reply_t*)malloc(datasize + sizeof(user_recvpacket_reply_t));
-					
-					reply->protocol = list->header->protocol;
-					reply->data_length = datasize;
-					reply->source_addr = list->header->source_addr;
-					reply->dest_addr = list->header->dest_addr;
-					memcpy( reply->data, list->data, datasize );
-					
-					if( list_old == NULL )
-						recieve_list = list->next;
-					else
-						list_old->next = list->next;
-					if( recieve_list_end == list )
-					{
-						recieve_list_end = list_old;
-					}
-					free( list->data );
-					free( list->header );
-					free( list );
-					
-					send_ipc(sender, 0, reply, datasize + sizeof(user_recvpacket_reply_t), NULL, 0);
-					free( reply );
-					return;
-				}
-			}
-		}
-		list_old = list;
-		list = list->next;
+		sprintf( out, "IPv4: protocol already registered: 0x%x \n", msg->protocol );
+		print( "%s", out );
+		
+		send_ipc( sender, 0, &reply, sizeof( ip_proto_register_handler_reply_t ), NULL, 0 );
+		return;
 	}
-	user_recvpacket_reply_t* reply = (user_recvpacket_reply_t*)malloc(sizeof(user_recvpacket_reply_t));
-	memset( reply, 0, sizeof( user_recvpacket_reply_t ));
-	send_ipc(sender, 0, reply, sizeof(user_recvpacket_reply_t), NULL, 0);
+	
+	//
+	// TODO: AUTH HERE
+	// currently, this is the only place in ipv4 that needs auth
+	//
+	
+	phandlers[(unsigned)msg->protocol].handler.pid = sender.pid;
+	phandlers[(unsigned)msg->protocol].handler.tid = sender.tid;
+	
+	sprintf( out, "IPv4: protocol 0x%x registered to process 0x%x \n", msg->protocol, sender.pid );
+	print( "%s", out );
+	
+	reply.success = 1;
+	send_ipc( sender, 0, &reply, sizeof( ip_proto_register_handler_reply_t ), NULL, 0 );
 }
 
-//void recieve_from_network( char* buf ){}
+//void recieve_from_network( char* buf )
+//{
+//}
 
 void entry( void )
 {
@@ -158,21 +116,35 @@ void entry( void )
 	local_addresses[0] = 0x0100007F; // 127.0.0.1
 	local_addresses_count = 1;
 	
+	for( int count = 0 ; count < 256 ; count++ )
+	{
+		phandlers[count].handler.pid = INVALID_PID;
+		phandlers[count].handler.tid = INVALID_TID;
+	}
+	
+	i_give_up();
+	
 	char* buf = (char *)malloc( BUFFER_SIZE );
 	
-	while(1) {
+	while( 1 )
+	{
 		thread_num sender;
-		receive_ipc(&sender, &code, buf, BUFFER_SIZE, NULL, 0);
+		receive_ipc( &sender, &code, buf, BUFFER_SIZE, NULL, 0 );
 		
-		// first byte of IPC is type
-		switch( buf[0] )
+		// first int of IPC is type
+		switch( *(int*)buf )
 		{
-		case 1: // user sent a packet
-			send_from_user( (user_sentpacket_t *)buf );
+		case IP_USER_MESSAGE + 1: // user sent a packet
+			user_send( (ip_user_sentpacket_t *)buf, sender );
 			break;
 			
+/* REMOVED - inefficient and unfitted to its purpose
 		case 2: // user wants to recieve a packet
 			recieve_from_user( (user_recvpacket_t*)buf, sender );
+			break;
+*/
+		case IP_USER_MESSAGE + 3: // user wants to register a protocol
+			user_register_proto( (ip_proto_register_handler_t*)buf, sender );
 			break;
 			
 //		case 128: // network recieved a packet

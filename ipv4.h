@@ -1,10 +1,13 @@
 #ifndef _HEADER_IPV4_
 #define _HEADER_IPV4_
 
+#define IP_USER_MESSAGE (0x49503410)
+#define IP_USER_REPLY (0x49503420)
+
 // IPv4 Header
 typedef struct ip_header_s
 {
-	char Version_IHL; // version (high 4 bits, 4) and header length (in 32-bit words)
+	char Version_IHL; // version (high 4 bits, 0x4) and header length (in 32-bit words)
 	char TOS; // type of service (0 is good for most purposes)
 	unsigned short total_length; // packet length including header, in bytes
 	unsigned short ident; // "meant to aid the reciever in assembling the fragments of a datagram"
@@ -18,9 +21,9 @@ typedef struct ip_header_s
 } ip_header_t;
 
 // User sends this to send a packet
-typedef struct user_sentpacket_s
+typedef struct ip_user_sentpacket_s
 {
-	char IPC_type; // first byte of IPC (1)
+	int IPC_type; // first byte of IPC (IP_USER_MESSAGE + 1)
 	char protocol; // icmp = 1, tcp = 6, udp = 17, other protocols in RFC970
 	char TOS; // type of service (0 is good for most purposes)
 	char TTL; // time-to-live (set to 255 usually)
@@ -30,32 +33,32 @@ typedef struct user_sentpacket_s
 	char options_length; // first n bytes of data[] are options (align the real data on a 4 byte boundary; pad with zeroes)
 	unsigned short data_length; // data after options is n bytes long
 	char data[];
-} user_sentpacket_t;
+} ip_user_sentpacket_t;
 
-// User sends this when he wants to recieve a packet
-typedef struct user_recvpacket_s
+typedef struct ip_user_recieve_packet_s
 {
-	char IPC_type; // first byte of IPC (2)
-	char protocol; // icmp = 1, tcp = 6, udp = 17, other protocols in RFC970
-	unsigned long source_addr; // source IP address (remote, 0.0.0.0 means any)
-	unsigned long dest_addr; // destination IP address (local, 0.0.0.0 means any)
-} user_recvpacket_t;
-
-typedef struct user_recvpacket_reply_s
-{
+	int IPC_reply_type; // (IP_USER_REPLY + 1)
 	char protocol; // icmp = 1, tcp = 6, udp = 17, other protocols in RFC970
 	unsigned short data_length; // length of data; 0 means there is no packet waiting
 	unsigned long source_addr; // source IP address (remote, 0.0.0.0 means any)
 	unsigned long dest_addr; // destination IP address (local, 0.0.0.0 means any)
 	char data[];
-} user_recvpacket_reply_t;
+} ip_user_recieve_packet_t;
 
-// Network sends this when is recieves a packet for us
-typedef struct network_recvpacket_s
+// This allows a process to register itself so it will recieve all packets with a specified protocol
+typedef struct ip_proto_register_handler_s
 {
-	char IPC_type; // first byte of IPC (128)
-	char data[]; // packet recieved
-} network_recvpacket_t;
+	int IPC_type; // first byte of IPC (IP_USER_MESSAGE + 3)
+	thread_num process;
+	char protocol; // icmp = 1, tcp = 6, udp = 17, other protocols in RFC970
+} ip_proto_register_handler_t;
 
+// The responce for above
+typedef struct ip_proto_register_handler_reply_s
+{
+	int IPC_reply_type; // (IP_USER_REPLY + 3)
+	char protocol; // icmp = 1, tcp = 6, udp = 17, other protocols in RFC970
+	char success; // 1 if protocol obtained, 0 otherwise
+} ip_proto_register_handler_reply_t;
 
 #endif // ndef _HEADER_IPV4_
