@@ -110,8 +110,9 @@ void entry( void )
 	u32 code;
 	set_ipc_name("NET-IPv4");
 	
+	grab_console();
 	print( "IPv4 started \n" );
-	
+	release_console();
 	local_addresses = (unsigned long*)malloc( sizeof(unsigned long[1]) );
 	local_addresses[0] = 0x0100007F; // 127.0.0.1
 	local_addresses_count = 1;
@@ -130,7 +131,7 @@ void entry( void )
 	{
 		thread_num sender;
 		receive_ipc( &sender, &code, buf, BUFFER_SIZE, NULL, 0 );
-		
+		grab_console();
 		// first int of IPC is type
 		switch( *(int*)buf )
 		{
@@ -155,5 +156,6 @@ void entry( void )
 			print( "IPv4 recieved unknown IPC type; discarding \n" );
 			break;
 		}
+		release_console();
 	}
 }
