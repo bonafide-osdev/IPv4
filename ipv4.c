@@ -51,11 +51,7 @@ static void user_send( ip_user_sentpacket_t * msg, thread_num sender )
 	// ATM, you can only send a packet if you own the protocol it is sent with
 	if( phandlers[(unsigned)msg->protocol].handler.pid != sender.pid ) // dont have to match tid
 	{
-		char out[256];
-		sprintf( out, "IP: no handler on protocol 0x%x \n", msg->protocol );
-		grab_console();
-		print( "%s", out );
-		release_console();
+		printf("IP: no handler on protocol 0x%x \n", msg->protocol );
 		return;
 	}
 	
@@ -75,17 +71,12 @@ static void user_send( ip_user_sentpacket_t * msg, thread_num sender )
 
 static void user_register_proto( ip_proto_register_handler_t* msg, thread_num sender )
 {
-	char out[256];
-	
 	ip_proto_register_handler_reply_t reply = { IP_USER_REPLY + 3, msg->protocol, 0 };
 	
 	if( phandlers[(unsigned)msg->protocol].handler.pid != INVALID_PID )
 	{
 		send_ipc( sender, 0, &reply, sizeof( ip_proto_register_handler_reply_t ), NULL, 0 );
-		sprintf( out, "IPv4: protocol already registered: 0x%x \n", msg->protocol );
-		grab_console();
-		print( "%s", out );
-		release_console();
+		printf("IPv4: protocol already registered: 0x%x \n", msg->protocol );
 		return;
 	}
 	
@@ -97,10 +88,7 @@ static void user_register_proto( ip_proto_register_handler_t* msg, thread_num se
 	phandlers[(unsigned)msg->protocol].handler.pid = sender.pid;
 	phandlers[(unsigned)msg->protocol].handler.tid = sender.tid;
 	
-	sprintf( out, "IPv4: protocol 0x%x registered to process 0x%x \n", msg->protocol, sender.pid );
-	grab_console();
-	print( "%s", out );
-	release_console();
+	printf("IPv4: protocol 0x%x registered to process 0x%x \n", msg->protocol, sender.pid );
 	reply.success = 1;
 	send_ipc( sender, 0, &reply, sizeof( ip_proto_register_handler_reply_t ), NULL, 0 );
 }
@@ -114,9 +102,7 @@ void entry( void )
 	u32 code;
 	set_ipc_name("NET-IPv4");
 	
-	grab_console();
-	print( "IPv4 started \n" );
-	release_console();
+	printf( "IPv4 started \n" );
 	local_addresses = (unsigned long*)malloc( sizeof(unsigned long[1]) );
 	local_addresses[0] = 0x0100007F; // 127.0.0.1
 	local_addresses_count = 1;
@@ -156,10 +142,8 @@ void entry( void )
 //			break;
 			
 		default:
-			grab_console();
-			print( "IPv4 recieved unknown IPC type; discarding \n" );
-			release_console();
-		break;
+			printf( "IPv4 recieved unknown IPC type; discarding \n" );
+			break;
 		}
 		
 	}
