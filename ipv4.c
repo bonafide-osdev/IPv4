@@ -33,7 +33,7 @@ int local_addresses_count;
 static void deliver_local( ip_user_sentpacket_t * msg )
 {
 	ip_user_recieve_packet_t* packet = (ip_user_recieve_packet_t*)malloc( sizeof(ip_user_recieve_packet_t) + msg->data_length );
-	
+
 	packet->IPC_reply_type = IP_USER_REPLY + 1;
 	packet->protocol = msg->protocol;
 	packet->data_length = msg->data_length;
@@ -51,7 +51,7 @@ static void user_send( ip_user_sentpacket_t * msg, thread_num sender )
 	// ATM, you can only send a packet if you own the protocol it is sent with
 	if( phandlers[(unsigned)msg->protocol].handler.pid != sender.pid ) // dont have to match tid
 	{
-		printf("IP: no handler on protocol 0x%x \n", msg->protocol );
+		dprintf("IP: no handler on protocol 0x%x \n", msg->protocol );
 		return;
 	}
 	
@@ -76,7 +76,7 @@ static void user_register_proto( ip_proto_register_handler_t* msg, thread_num se
 	if( phandlers[(unsigned)msg->protocol].handler.pid != INVALID_PID )
 	{
 		send_ipc( sender, 0, &reply, sizeof( ip_proto_register_handler_reply_t ), NULL, 0 );
-		printf("IPv4: protocol already registered: 0x%x \n", msg->protocol );
+		dprintf("IPv4: protocol already registered: 0x%x \n", msg->protocol );
 		return;
 	}
 	
@@ -88,7 +88,7 @@ static void user_register_proto( ip_proto_register_handler_t* msg, thread_num se
 	phandlers[(unsigned)msg->protocol].handler.pid = sender.pid;
 	phandlers[(unsigned)msg->protocol].handler.tid = sender.tid;
 	
-	printf("IPv4: protocol 0x%x registered to process 0x%x \n", msg->protocol, sender.pid );
+	dprintf("IPv4: protocol 0x%x registered to process 0x%x \n", msg->protocol, sender.pid );
 	reply.success = 1;
 	send_ipc( sender, 0, &reply, sizeof( ip_proto_register_handler_reply_t ), NULL, 0 );
 }
@@ -102,7 +102,7 @@ void entry( void )
 	u32 code;
 	set_ipc_name("NET-IPv4");
 	
-	printf( "IPv4 started \n" );
+	dprintf( "IPv4 started \n" );
 	local_addresses = (unsigned long*)malloc( sizeof(unsigned long[1]) );
 	local_addresses[0] = 0x0100007F; // 127.0.0.1
 	local_addresses_count = 1;
@@ -142,7 +142,7 @@ void entry( void )
 //			break;
 			
 		default:
-			printf( "IPv4 recieved unknown IPC type; discarding \n" );
+			dprintf( "IPv4 recieved unknown IPC type; discarding \n" );
 			break;
 		}
 		
