@@ -79,9 +79,9 @@ static void add_to_receive_queue( user_sentpacket_t* msg )
 
 static void send_from_user( user_sentpacket_t * msg )
 {
-	char out[1024];
-	sprintf( out, "User sent packet: data=0x%x, proto=%x, datalength=0x%x, dest=0x%x, src=0x%x \n", msg->data[0], msg->protocol, msg->data_length, msg->dest_addr, msg->source_addr );
-	print( "%s", out );
+//	char out[1024];
+//	sprintf( out, "User sent packet: data=0x%x, proto=%x, datalength=0x%x, dest=0x%x, src=0x%x \n", msg->data[0], msg->protocol, msg->data_length, msg->dest_addr, msg->source_addr );
+//	print( out );
 	for( int count = 0 ; count < local_addresses_count ; count++ )
 	{
 		if( msg->dest_addr == local_addresses[count] )
