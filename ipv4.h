@@ -1,6 +1,8 @@
 #ifndef _HEADER_IPV4_
 #define _HEADER_IPV4_
 
+// ALL IP addresses should be passed in NETWORK order
+
 #define IP_USER_MESSAGE (0x49503410)
 #define IP_USER_REPLY (0x49503420)
 
@@ -49,7 +51,6 @@ typedef struct ip_user_recieve_packet_s
 typedef struct ip_proto_register_handler_s
 {
 	int IPC_type; // first byte of IPC (IP_USER_MESSAGE + 3)
-	thread_num process;
 	char protocol; // icmp = 1, tcp = 6, udp = 17, other protocols in RFC970
 } ip_proto_register_handler_t;
 
