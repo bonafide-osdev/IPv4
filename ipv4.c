@@ -53,7 +53,9 @@ static void user_send( ip_user_sentpacket_t * msg, thread_num sender )
 	{
 		char out[256];
 		sprintf( out, "IP: no handler on protocol 0x%x \n", msg->protocol );
+		grab_console();
 		print( "%s", out );
+		release_console();
 		return;
 	}
 	
@@ -79,10 +81,11 @@ static void user_register_proto( ip_proto_register_handler_t* msg, thread_num se
 	
 	if( phandlers[(unsigned)msg->protocol].handler.pid != INVALID_PID )
 	{
-		sprintf( out, "IPv4: protocol already registered: 0x%x \n", msg->protocol );
-		print( "%s", out );
-		
 		send_ipc( sender, 0, &reply, sizeof( ip_proto_register_handler_reply_t ), NULL, 0 );
+		sprintf( out, "IPv4: protocol already registered: 0x%x \n", msg->protocol );
+		grab_console();
+		print( "%s", out );
+		release_console();
 		return;
 	}
 	
@@ -95,8 +98,9 @@ static void user_register_proto( ip_proto_register_handler_t* msg, thread_num se
 	phandlers[(unsigned)msg->protocol].handler.tid = sender.tid;
 	
 	sprintf( out, "IPv4: protocol 0x%x registered to process 0x%x \n", msg->protocol, sender.pid );
+	grab_console();
 	print( "%s", out );
-	
+	release_console();
 	reply.success = 1;
 	send_ipc( sender, 0, &reply, sizeof( ip_proto_register_handler_reply_t ), NULL, 0 );
 }
@@ -131,7 +135,6 @@ void entry( void )
 	{
 		thread_num sender;
 		receive_ipc( &sender, &code, buf, BUFFER_SIZE, NULL, 0 );
-		grab_console();
 		// first int of IPC is type
 		switch( *(int*)buf )
 		{
@@ -153,9 +156,11 @@ void entry( void )
 //			break;
 			
 		default:
+			grab_console();
 			print( "IPv4 recieved unknown IPC type; discarding \n" );
-			break;
+			release_console();
+		break;
 		}
-		release_console();
+		
 	}
 }
