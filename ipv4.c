@@ -20,7 +20,7 @@
 
 typedef struct proto_handler_s
 {
-	thread_num handler;
+	pid_t handler;
 } proto_handler_t;
 
 proto_handler_t phandlers[256];
@@ -42,14 +42,14 @@ static void deliver_local( ip_user_sentpacket_t * msg )
 	// the data starts on the 4-byte boundary after the options
 	memcpy( packet->data, &msg->data[((unsigned char)msg->options_length+3) & ~3], msg->data_length );
 	
-	send_ipc( phandlers[(unsigned char)msg->protocol].handler, 0, packet, sizeof(ip_user_recieve_packet_t) + msg->data_length, NULL, 0);
+	post_ipc( phandlers[(unsigned char)msg->protocol].handler, 0, packet, sizeof(ip_user_recieve_packet_t) + msg->data_length, NULL, 0);
 	free( packet );
 }
 
-static void user_send( ip_user_sentpacket_t * msg, thread_num sender )
+static void user_send( ip_user_sentpacket_t * msg, pid_t sender )
 {
 	// ATM, you can only send a packet if you own the protocol it is sent with
-	if( phandlers[(unsigned)msg->protocol].handler.pid != sender.pid ) // dont have to match tid
+	if( phandlers[(unsigned)msg->protocol].handler != sender )
 	{
 		dprintf("IP: no handler on protocol 0x%x \n", msg->protocol );
 		return;
@@ -69,13 +69,13 @@ static void user_send( ip_user_sentpacket_t * msg, thread_num sender )
 	//
 }
 
-static void user_register_proto( ip_proto_register_handler_t* msg, thread_num sender )
+static void user_register_proto( ip_proto_register_handler_t* msg, pid_t sender )
 {
 	ip_proto_register_handler_reply_t reply = { IP_USER_REPLY + 3, msg->protocol, 0 };
 	
-	if( phandlers[(unsigned)msg->protocol].handler.pid != INVALID_PID )
+	if( phandlers[(unsigned)msg->protocol].handler != INVALID_PID )
 	{
-		send_ipc( sender, 0, &reply, sizeof( ip_proto_register_handler_reply_t ), NULL, 0 );
+		post_ipc( sender, 0, &reply, sizeof( ip_proto_register_handler_reply_t ), NULL, 0 );
 		dprintf("IPv4: protocol already registered: 0x%x \n", msg->protocol );
 		return;
 	}
@@ -85,12 +85,11 @@ static void user_register_proto( ip_proto_register_handler_t* msg, thread_num se
 	// currently, this is the only place in ipv4 that needs auth
 	//
 	
-	phandlers[(unsigned)msg->protocol].handler.pid = sender.pid;
-	phandlers[(unsigned)msg->protocol].handler.tid = sender.tid;
+	phandlers[(unsigned)msg->protocol].handler = sender;
 	
-	dprintf("IPv4: protocol 0x%x registered to process 0x%x \n", msg->protocol, sender.pid );
+	dprintf("IPv4: protocol 0x%x registered to process 0x%x \n", msg->protocol, sender );
 	reply.success = 1;
-	send_ipc( sender, 0, &reply, sizeof( ip_proto_register_handler_reply_t ), NULL, 0 );
+	post_ipc( sender, 0, &reply, sizeof( ip_proto_register_handler_reply_t ), NULL, 0 );
 }
 
 //void recieve_from_network( char* buf )
@@ -99,7 +98,6 @@ static void user_register_proto( ip_proto_register_handler_t* msg, thread_num se
 
 void entry( void )
 {
-	u32 code;
 	set_ipc_name("NET-IPv4");
 	
 	dprintf( "IPv4 started \n" );
@@ -109,8 +107,7 @@ void entry( void )
 	
 	for( int count = 0 ; count < 256 ; count++ )
 	{
-		phandlers[count].handler.pid = INVALID_PID;
-		phandlers[count].handler.tid = INVALID_TID;
+		phandlers[count].handler = INVALID_PID;
 	}
 	
 	yield();
@@ -119,8 +116,9 @@ void entry( void )
 	
 	while( 1 )
 	{
-		thread_num sender;
-		receive_ipc( &sender, &code, buf, BUFFER_SIZE, NULL, 0 );
+		struct ipc_mesg ipc_in = { .to = INVALID_PID, .copy_data = buf, .copy_length = BUFFER_SIZE };
+		receive_ipc(&ipc_in);
+		pid_t sender = ipc_in.to;
 		// first int of IPC is type
 		switch( *(int*)buf )
 		{
